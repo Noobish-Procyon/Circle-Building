@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Circle Boss Fight</title>
+  <style>
+    body { margin: 0; overflow: hidden; background: #111; }
+    canvas { display: block; }
+  </style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+function resize() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener("resize", resize);
+
+// Player
+const player = {
+  x: canvas.width / 2,
+  y: canvas.height / 2,
+  radius: 20,
+  speed: 5,
+  color: "white",
+  hp: 100,
+  maxHp: 100,
+  regenRate: 0.1
+};
+
+// Projectiles
+const shots = [];
+
+// Boss
+let boss = null;
+
+// Game state
+let gameOver = false;
+
+// Spawn boss randomly
+function spawnBoss() {
+  boss = {
+    x: Math.random() * canvas.width,
+    y: Math.random() * canvas.height,
+    radius: 50,
+    hp: 10,
+    speed: 2,
+    color: "red"
+  };
+}
+
+// Random boss spawn every 5–10 seconds
+setInterval(() => {
+  if (!boss && !gameOver) spawnBoss();
+}, Math.random() * 5000 + 5000);
+
+// Movement keys
+const keys = {};
+window.addEventListener("keydown", e => keys[e.key] = true);
+window.addEventListener("keyup", e => keys[e.key] = false);
+
+// Shoot circles
+canvas.addEventListener("click", (e) => {
+  if (gameOver) {
+    respawnPlayer();
+    return;
+  }
+
+  const angle = Math.atan2(e.clientY - player.y, e.clientX - player.x);
+  shots.push({
+    x: player.x,
+    y: player.y,
+    radius: 10,
+    speed: 8,
+    dx: Math.cos(angle),
+    dy: Math.sin(angle),
+    color: `hsl(${Math.random()*360},80%,60%)`
+  });
+});
+
+// Respawn
+function respawnPlayer() {
+  player.x = canvas.width / 2;
+  player.y = canvas.height / 2;
+  player.hp = player.maxHp;
+  gameOver = false;
+  boss = null;
+  shots.length = 0;
+}
+
+// Game loop
+function update() {
+  if (!gameOver) {
+    // WASD movement
+    if (keys["w"] || keys["W"]) player.y -= player.speed;
+    if (keys["s"] || keys["S"]) player.y += player.speed;
+    if (keys["a"] || keys["A"]) player.x -= player.speed;
+    if (keys["d"] || keys["D"]) player.x += player.speed;
+
+    // Player health regeneration
+    player.hp += player.regenRate;
+    if (player.hp > player.maxHp) player.hp = player.maxHp;
+  }
+
+  // Boss movement toward player
+  if (boss && !gameOver) {
+    const angle = Math.atan2(player.y - boss.y, player.x - boss.x);
+    boss.x += Math.cos(angle) * boss.speed;
+    boss.y += Math.sin(angle) * boss.speed;
+  }
+
+  // Update shots
+  for (const s of shots) {
+    s.x += s.dx * s.speed;
+    s.y += s.dy * s.speed;
+  }
+
+  // Boss takes damage from shots
+  if (boss) {
+    for (let i = shots.length - 1; i >= 0; i--) {
+      const s = shots[i];
+      const dist = Math.hypot(s.x - boss.x, s.y - boss.y);
+      if (dist < s.radius + boss.radius) {
+        boss.hp -= 1;
+        shots.splice(i, 1);
+        if (boss.hp <= 0) {
+          boss = null;
+        }
+      }
+    }
+  }
+
+  // Boss damages player
+  if (boss && !gameOver) {
+    const dist = Math.hypot(player.x - boss.x, player.y - boss.y);
+    if (dist < player.radius + boss.radius) {
+      player.hp -= 1;
+      if (player.hp <= 0) {
+        player.hp = 0;
+        gameOver = true;
+      }
+    }
+  }
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // Player
+  ctx.beginPath();
+  ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+  ctx.fillStyle = player.color;
+  ctx.fill();
+
+  // Player HP bar
+  ctx.fillStyle = "red";
+  ctx.fillRect(player.x - 20, player.y - player.radius - 20, 40, 6);
+
+  ctx.fillStyle = "lime";
+  ctx.fillRect(
+    player.x - 20,
+    player.y - player.radius - 20,
+    (player.hp / player.maxHp) * 40,
+    6
+  );
+
+  // Shots
+  for (const s of shots) {
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
+    ctx.fillStyle = s.color;
+    ctx.fill();
+  }
+
+  // Boss
+  if (boss) {
+    ctx.beginPath();
+    ctx.arc(boss.x, boss.y, boss.radius, 0, Math.PI * 2);
+    ctx.fillStyle = boss.color;
+    ctx.fill();
+
+    // Boss HP bar
+    ctx.fillStyle = "white";
+    ctx.fillRect(boss.x - 40, boss.y - boss.radius - 20, boss.hp * 8, 10);
+  }
+
+  // Death screen
+  if (gameOver) {
+    ctx.fillStyle = "rgba(0,0,0,0.7)";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.fillStyle = "white";
+    ctx.font = "60px Arial";
+    ctx.textAlign = "center";
+    ctx.fillText("YOU DIED", canvas.width / 2, canvas.height / 2 - 40);
+
+    ctx.font = "30px Arial";
+    ctx.fillText("Click to Respawn", canvas.width / 2, canvas.height / 2 + 20);
+  }
+
+  requestAnimationFrame(gameLoop);
+}
+
+function gameLoop() {
+  update();
+  draw();
+}
+
+gameLoop();
+</script>
+</body>
+</html>
